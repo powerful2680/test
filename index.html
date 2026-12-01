@@ -50,14 +50,13 @@
     .word-item:last-child { border-bottom: none; }
     .badge { font-size: 0.8rem; padding: 0.25rem 0.6rem; border-radius: 6px; font-weight: 700; }
     .badge-unmem { background: #fef2f2; color: #dc2626; }
-    .badge-mem { background: #ecfdf5; color: #059669; }
     .loading { text-align: center; padding: 2rem; color: var(--muted); font-weight: 600; }
   </style>
 </head>
 <body>
   <header>
     <div class="nav-container">
-      <a href="index.html" class="logo">영어단어 암기장<br></a>
+      <a href="index.html" class="logo">단어장 &amp; 퀴즈</a>
       <nav>
         <a href="index.html" class="active">홈 대시보드</a>
         <a href="word.html">단어 등록·목록</a>
@@ -68,10 +67,10 @@
 
   <main>
     <section class="hero">
-      <h1>눈으로만 보지 말고, 가리고 확인하며 외우자!</h1>
-      <p>Google 스프레드시트 데이터베이스와 실시간으로 연동되는 나만의 영단어 암기장입니다.</p>
+      <h1>눈으로만 보지 말고, 퀴즈로 확인하며 외우자!</h1>
+      <p>Google 스프레드시트 데이터베이스에 단어를 저장하고, 3지선다 퀴즈로 복습하는 나만의 영단어 암기장입니다.</p>
       <div class="btn-group">
-        <a href="quiz.html" class="btn btn-primary">미암기 단어 퀴즈 시작 →</a>
+        <a href="quiz.html" class="btn btn-primary">미암기 단어 3지선다 퀴즈 시작 →</a>
         <a href="word.html" class="btn btn-outline">+ 새 단어 추가하기</a>
       </div>
     </section>
@@ -108,27 +107,46 @@
   </main>
 
   <script>
-    const API_URL = 'https://script.google.com/macros/s/AKfycbyJUdmrDWCbCdJnGQ0TX_32kfRLE8eXonzHOy-TZ0_Oo7KxSKBMPXtlZrkXQDGE_SKt/exec';
+    const API_URL = 'https://script.google.com/macros/s/AKfycbyYg10XRoSJx1IJKVliA6TmUvsycG8Oxpt_gnaBTkCM6eUyyMjzRMRBEgghtu8pnaT3zA/exec';
     const STORAGE_KEY = 'vocab_master_list_v2';
 
+    // Google Apps Script에서 단어 목록을 조회합니다.
+    async function callSheetApi(paramsObj) {
+      try {
+        const params = new URLSearchParams({ ...paramsObj, t: Date.now() });
+        const res = await fetch(`${API_URL}?${params.toString()}`);
+        return await res.json();
+      } catch (e) {
+        return { success: false };
+      }
+    }
+
+    // 로컬 저장소에 단어 목록을 저장합니다.
+    function saveLocalWords(list) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+      } catch (e) {}
+    }
+
+    // 로컬 저장소에서 단어 목록을 불러옵니다.
     function getLocalWords() {
       try {
-        return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+        const raw = localStorage.getItem(STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
       } catch (e) {
         return [];
       }
     }
 
-    function saveLocalWords(list) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
-    }
-
-    // 서버 데이터와 로컬 누적 데이터를 병합 (서버가 1개만 반환해도 로컬 누적 목록이 사라지지 않게 보호)
+    // 서버 데이터와 로컬 데이터를 병합합니다.
     function mergeWords(serverList, localList) {
       const map = new Map();
-      localList.forEach(item => map.set(item.word.toLowerCase(), item));
+      localList.forEach(item => {
+        if (item && item.word) map.set(item.word.toLowerCase(), item);
+      });
       serverList.forEach(item => {
-        if (item.word) {
+        if (item && item.word) {
           const key = item.word.toLowerCase();
           if (!map.has(key)) {
             map.set(key, item);
@@ -138,6 +156,7 @@
       return Array.from(map.values());
     }
 
+    // 통계 수치 및 최근 미암기 단어를 화면에 렌더링합니다.
     function renderStats(words) {
       const total = words.length;
       const memorized = words.filter(w => w.status === '암기완료').length;
@@ -172,22 +191,16 @@
       `).join('');
     }
 
+    // 대시보드 데이터를 초기화합니다.
     async function loadDashboard() {
-      let localWords = getLocalWords();
+      const localWords = getLocalWords();
       renderStats(localWords);
 
-      try {
-        const res = await fetch(`${API_URL}?action=list&t=${Date.now()}`);
-        if (res.ok) {
-          const result = await res.json();
-          if (result.success && Array.isArray(result.data)) {
-            const merged = mergeWords(result.data, localWords);
-            saveLocalWords(merged);
-            renderStats(merged);
-          }
-        }
-      } catch (err) {
-        // 오프라인/CORS 시에도 로컬 데이터 정상 표시
+      const result = await callSheetApi({ action: 'list' });
+      if (result && result.success && Array.isArray(result.data)) {
+        const merged = mergeWords(result.data, localWords);
+        saveLocalWords(merged);
+        renderStats(merged);
       }
     }
 
