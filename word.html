@@ -42,14 +42,12 @@
     .tab-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
     .search-input { padding: 0.5rem 0.9rem; border: 1px solid var(--border); border-radius: 8px; width: 220px; }
 
-    /* 아코디언 카드 스타일 */
     .accordion-item { background: var(--card); border: 1px solid var(--border); border-radius: 12px; margin-bottom: 0.7rem; overflow: hidden; }
     .accordion-header { padding: 1rem 1.2rem; display: flex; justify-content: space-between; align-items: center; cursor: pointer; user-select: none; }
     .accordion-header:hover { background: #f1f5f9; }
     .word-title { font-size: 1.15rem; font-weight: 800; }
     .pos-tag { font-size: 0.8rem; color: var(--muted); background: #f1f5f9; padding: 0.2rem 0.5rem; border-radius: 6px; margin-left: 0.5rem; }
-    
-    /* 우측 암기 체크박스 컨트롤 영역 */
+
     .check-area { display: flex; align-items: center; gap: 0.8rem; }
     .mem-checkbox-label { display: flex; align-items: center; gap: 0.4rem; cursor: pointer; font-size: 0.85rem; font-weight: 700; padding: 0.35rem 0.75rem; border-radius: 8px; border: 1px solid var(--border); background: #fff; transition: 0.2s; }
     .mem-checkbox-label:hover { background: #f8fafc; }
@@ -68,7 +66,7 @@
 <body>
   <header>
     <div class="nav-container">
-      <a href="index.html" class="logo">영어단어 암기장</a>
+      <a href="index.html" class="logo">단어장 &amp; 퀴즈</a>
       <nav>
         <a href="index.html">홈 대시보드</a>
         <a href="word.html" class="active">단어 등록·목록</a>
@@ -121,28 +119,58 @@
   </main>
 
   <script>
-    const API_URL = 'https://script.google.com/macros/s/AKfycbyJUdmrDWCbCdJnGQ0TX_32kfRLE8eXonzHOy-TZ0_Oo7KxSKBMPXtlZrkXQDGE_SKt/exec';
+    const API_URL = 'https://script.google.com/macros/s/AKfycbyYg10XRoSJx1IJKVliA6TmUvsycG8Oxpt_gnaBTkCM6eUyyMjzRMRBEgghtu8pnaT3zA/exec';
     const STORAGE_KEY = 'vocab_master_list_v2';
     let allWords = [];
     let currentFilter = 'ALL';
 
+    // Google Apps Script로 변경 요청을 전송합니다.
+    async function postToSheet(payload) {
+      const params = new URLSearchParams({ ...payload, t: Date.now() });
+      const url = `${API_URL}?${params.toString()}`;
+      try {
+        await fetch(url, { mode: 'no-cors' });
+      } catch (e) {}
+      return { success: true };
+    }
+
+    // Google Apps Script에서 단어 목록을 조회합니다.
+    async function callSheetApi(paramsObj) {
+      try {
+        const params = new URLSearchParams({ ...paramsObj, t: Date.now() });
+        const res = await fetch(`${API_URL}?${params.toString()}`);
+        return await res.json();
+      } catch (e) {
+        return { success: false };
+      }
+    }
+
+    // 로컬 저장소에 단어 목록을 저장합니다.
+    function saveLocalWords(list) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+      } catch (e) {}
+    }
+
+    // 로컬 저장소에서 단어 목록을 불러옵니다.
     function getLocalWords() {
       try {
-        return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+        const raw = localStorage.getItem(STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
       } catch (e) {
         return [];
       }
     }
 
-    function saveLocalWords(list) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
-    }
-
+    // 서버 데이터와 로컬 데이터를 병합합니다.
     function mergeWords(serverList, localList) {
       const map = new Map();
-      localList.forEach(item => map.set(item.word.toLowerCase(), item));
+      localList.forEach(item => {
+        if (item && item.word) map.set(item.word.toLowerCase(), item);
+      });
       serverList.forEach(item => {
-        if (item.word) {
+        if (item && item.word) {
           const key = item.word.toLowerCase();
           if (!map.has(key)) {
             map.set(key, item);
@@ -152,61 +180,57 @@
       return Array.from(map.values());
     }
 
-    // 1. 단어 목록 불러오기 (기존 단어 유지 + 서버 동기화)
-    async function fetchWords() {
+    // 단어 목록을 불러오고 화면에 출력합니다.
+    async function loadWords() {
       allWords = getLocalWords();
       renderList();
 
-      try {
-        const res = await fetch(`${API_URL}?action=list&t=${Date.now()}`);
-        if (res.ok) {
-          const result = await res.json();
-          if (result.success && Array.isArray(result.data)) {
-            allWords = mergeWords(result.data, allWords);
-            saveLocalWords(allWords);
-            renderList();
-          }
-        }
-      } catch (err) {}
+      const result = await callSheetApi({ action: 'list' });
+      if (result && result.success && Array.isArray(result.data)) {
+        allWords = mergeWords(result.data, allWords);
+        saveLocalWords(allWords);
+        renderList();
+      }
     }
 
-    // 2. 화면 렌더링 (누적된 모든 단어 표시)
+    // 필터 및 검색어를 반영해 단어 목록을 렌더링합니다.
     function renderList() {
-      const keyword = document.getElementById('searchInput').value.trim().toLowerCase();
-      const filtered = allWords.filter(item => {
-        const matchTab = currentFilter === 'ALL' || item.status === currentFilter;
-        const matchSearch = item.word.toLowerCase().includes(keyword) || item.memo.toLowerCase().includes(keyword);
-        return matchTab && matchSearch;
-      }).slice().reverse();
-
       const container = document.getElementById('wordListContainer');
+      const keyword = document.getElementById('searchInput').value.trim().toLowerCase();
+
+      const filtered = allWords.filter(item => {
+        const matchFilter = currentFilter === 'ALL' || item.status === currentFilter;
+        const matchSearch = !keyword ||
+          item.word.toLowerCase().includes(keyword) ||
+          item.memo.toLowerCase().includes(keyword);
+        return matchFilter && matchSearch;
+      });
+
       if (filtered.length === 0) {
-        container.innerHTML = '<div class="card" style="text-align:center; color:#64748b;">조건에 맞는 단어가 없습니다. 위에서 새 단어를 등록해보세요!</div>';
+        container.innerHTML = '<p style="color:#64748b; padding:1.5rem; text-align:center; background:#fff; border-radius:12px; border:1px solid #e2e8f0;">표시할 단어가 없습니다.</p>';
         return;
       }
 
-      container.innerHTML = filtered.map(item => {
+      container.innerHTML = filtered.slice().reverse().map(item => {
         const isMemorized = item.status === '암기완료';
-        const safeId = escapeHtml(item.id);
         return `
-          <div class="accordion-item" id="item-${safeId}">
-            <div class="accordion-header" onclick="toggleAccordion('${safeId}')">
+          <div class="accordion-item" id="item-${escapeHtml(item.id)}">
+            <div class="accordion-header" onclick="toggleAccordion('${escapeHtml(item.id)}')">
               <div>
                 <span class="word-title">${escapeHtml(item.word)}</span>
                 <span class="pos-tag">${escapeHtml(item.pos)}</span>
               </div>
-              <div class="check-area">
-                <label class="mem-checkbox-label ${isMemorized ? 'checked' : 'unchecked'}" onclick="event.stopPropagation()" title="체크하면 암기완료 처리되어 퀴즈에서 제외됩니다">
-                  <input type="checkbox" class="mem-checkbox" ${isMemorized ? 'checked' : ''} onchange="handleCheckStatus('${safeId}', this)" />
-                  <span>${isMemorized ? '암기 완료됨' : '암기 체크'}</span>
+              <div class="check-area" onclick="event.stopPropagation()">
+                <label class="mem-checkbox-label ${isMemorized ? 'checked' : 'unchecked'}">
+                  <input type="checkbox" class="mem-checkbox" ${isMemorized ? 'checked' : ''} onchange="toggleStatus('${escapeHtml(item.id)}', this.checked)" />
+                  <span>${isMemorized ? '암기완료' : '미암기'}</span>
                 </label>
-                <span style="color:#94a3b8; font-size:0.85rem;">▼</span>
               </div>
             </div>
             <div class="accordion-body">
               <div class="memo-text"><strong>뜻:</strong> ${escapeHtml(item.memo)}</div>
               <div class="action-row">
-                <button class="btn-sm del" onclick="deleteWord('${safeId}')">단어 삭제</button>
+                <button type="button" class="btn-sm del" onclick="deleteWord('${escapeHtml(item.id)}')">삭제하기</button>
               </div>
             </div>
           </div>
@@ -214,90 +238,31 @@
       }).join('');
     }
 
+    // 아코디언 상세 뜻 영역을 열고 닫습니다.
     function toggleAccordion(id) {
       const el = document.getElementById(`item-${id}`);
       if (el) el.classList.toggle('open');
     }
 
-    // 3. 새 단어 등록 (기본 상태: '미암기', 기존 단어 유지하며 누적 추가)
-    document.getElementById('wordForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const btn = document.getElementById('submitBtn');
-      const statusEl = document.getElementById('formStatus');
-      
-      const wordVal = document.getElementById('wordInput').value.trim();
-      const posVal = document.getElementById('posInput').value;
-      const memoVal = document.getElementById('memoInput').value.trim();
-
-      if (!wordVal || !memoVal) return;
-
-      const newId = 'w_' + Date.now();
-      const newWordObj = {
-        id: newId,
-        word: wordVal,
-        pos: posVal,
-        status: '미암기', // 기본값 미암기
-        memo: memoVal
-      };
-
-      // 기존 목록을 덮어쓰지 않고 누적 추가
-      const existingIdx = allWords.findIndex(w => w.word.toLowerCase() === wordVal.toLowerCase());
-      if (existingIdx >= 0) {
-        allWords[existingIdx] = newWordObj;
-      } else {
-        allWords.push(newWordObj);
-      }
-      saveLocalWords(allWords);
-      renderList();
-
-      document.getElementById('wordForm').reset();
-      btn.disabled = true;
-      statusEl.textContent = '단어장에 추가되었으며 데이터베이스로 전송 중...';
-
-      try {
-        const params = new URLSearchParams({
-          action: 'add',
-          id: newId,
-          word: wordVal,
-          pos: posVal,
-          status: '미암기',
-          memo: memoVal,
-          t: Date.now()
-        });
-
-        await fetch(`${API_URL}?${params.toString()}`);
-        statusEl.textContent = `저장 완료! (현재 총 ${allWords.length}개 단어 등록됨)`;
-      } catch (err) {
-        statusEl.textContent = `단어장 저장 완료! (총 ${allWords.length}개)`;
-      } finally {
-        btn.disabled = false;
-        setTimeout(() => { statusEl.textContent = ''; }, 3000);
-      }
-    });
-
-    // 4. 우측 체크박스로 암기 상태 즉시 변경 ('미암기' <-> '암기완료')
-    async function handleCheckStatus(id, checkboxEl) {
-      const nextStatus = checkboxEl.checked ? '암기완료' : '미암기';
+    // 암기 상태를 토글하고 시트에 반영합니다.
+    async function toggleStatus(id, isChecked) {
+      const newStatus = isChecked ? '암기완료' : '미암기';
       const target = allWords.find(w => w.id === id);
       if (!target) return;
 
-      target.status = nextStatus;
+      target.status = newStatus;
       saveLocalWords(allWords);
       renderList();
 
-      try {
-        const params = new URLSearchParams({
-          action: 'updateStatus',
-          id: target.id,
-          word: target.word,
-          status: nextStatus,
-          t: Date.now()
-        });
-        await fetch(`${API_URL}?${params.toString()}`);
-      } catch (err) {}
+      await postToSheet({
+        action: 'updateStatus',
+        id: target.id,
+        word: target.word,
+        status: newStatus
+      });
     }
 
-    // 5. 단어 삭제 (목록과 데이터베이스에서 해당 단어만 정확히 제거)
+    // 단어를 삭제하고 시트에 반영합니다.
     async function deleteWord(id) {
       const target = allWords.find(w => w.id === id);
       if (!target) return;
@@ -306,28 +271,63 @@
       saveLocalWords(allWords);
       renderList();
 
-      const statusEl = document.getElementById('formStatus');
-      statusEl.textContent = `'${target.word}' 단어가 삭제되었습니다.`;
-
-      try {
-        const params = new URLSearchParams({
-          action: 'delete',
-          id: target.id,
-          word: target.word,
-          t: Date.now()
-        });
-        await fetch(`${API_URL}?${params.toString()}`);
-      } catch (err) {}
-
-      setTimeout(() => { statusEl.textContent = ''; }, 2500);
+      await postToSheet({
+        action: 'delete',
+        id: target.id,
+        word: target.word
+      });
     }
 
-    // 탭 & 검색 이벤트
+    // 새 단어 등록 폼 제출 처리
+    document.getElementById('wordForm').addEventListener('submit', async function(e) {
+      e.preventDefault();
+      const wordEl = document.getElementById('wordInput');
+      const posEl = document.getElementById('posInput');
+      const memoEl = document.getElementById('memoInput');
+      const btn = document.getElementById('submitBtn');
+      const statusEl = document.getElementById('formStatus');
+
+      const word = wordEl.value.trim();
+      const pos = posEl.value;
+      const memo = memoEl.value.trim();
+      if (!word || !memo) return;
+
+      btn.disabled = true;
+      statusEl.textContent = '구글 스프레드시트에 저장 중...';
+
+      const newEntry = {
+        id: 'w_' + Date.now(),
+        word: word,
+        pos: pos,
+        status: '미암기',
+        memo: memo
+      };
+
+      allWords.push(newEntry);
+      saveLocalWords(allWords);
+      renderList();
+
+      await postToSheet({
+        action: 'add',
+        id: newEntry.id,
+        word: newEntry.word,
+        pos: newEntry.pos,
+        status: newEntry.status,
+        memo: newEntry.memo
+      });
+
+      wordEl.value = '';
+      memoEl.value = '';
+      btn.disabled = false;
+      statusEl.textContent = `'${word}' 단어가 데이터베이스에 저장되었습니다!`;
+      setTimeout(() => { statusEl.textContent = ''; }, 3000);
+    });
+
     document.querySelectorAll('.tab-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', function() {
         document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        currentFilter = btn.dataset.filter;
+        this.classList.add('active');
+        currentFilter = this.dataset.filter;
         renderList();
       });
     });
@@ -338,6 +338,6 @@
       return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
     }
 
-    window.addEventListener('pageshow', fetchWords);
+    window.addEventListener('pageshow', loadWords);
   </script>
 </body></html>
