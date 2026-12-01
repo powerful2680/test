@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="ko"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>영단어 암기장 - 홈</title>
+  <style>
+    :root {
+      --primary: #e11d48;
+      --primary-light: #ffe4e6;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #e2e8f0;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+    body { background-color: var(--bg); color: var(--text); line-height: 1.6; }
+    header { background: var(--card); border-bottom: 1px solid var(--border); padding: 1rem 1.5rem; position: sticky; top: 0; z-index: 10; }
+    .nav-container { max-width: 900px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; }
+    .logo { font-weight: 800; font-size: 1.2rem; color: var(--primary); text-decoration: none; }
+    nav { display: flex; gap: 0.5rem; }
+    nav a { text-decoration: none; color: var(--muted); padding: 0.45rem 0.9rem; border-radius: 8px; font-weight: 600; font-size: 0.95rem; transition: 0.2s; }
+    nav a:hover, nav a.active { background: var(--primary-light); color: var(--primary); }
+
+    main { max-width: 900px; margin: 2rem auto; padding: 0 1.2rem; }
+    .hero { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 2rem; margin-bottom: 1.5rem; box-shadow: 0 2px 8px rgba(0,0,0,0.03); }
+    .hero h1 { font-size: 1.6rem; margin-bottom: 0.5rem; }
+    .hero p { color: var(--muted); margin-bottom: 1.5rem; }
+    .btn-group { display: flex; gap: 0.8rem; flex-wrap: wrap; }
+    .btn { display: inline-block; padding: 0.7rem 1.3rem; border-radius: 10px; font-weight: 700; text-decoration: none; cursor: pointer; border: none; font-size: 0.95rem; transition: 0.2s; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: #be123c; }
+    .btn-outline { background: var(--bg); color: var(--text); border: 1px solid var(--border); }
+    .btn-outline:hover { background: #e2e8f0; }
+
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+    .stat-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 1.4rem; }
+    .stat-label { font-size: 0.9rem; color: var(--muted); font-weight: 600; }
+    .stat-value { font-size: 2rem; font-weight: 800; margin-top: 0.3rem; color: var(--text); }
+    .stat-value.highlight { color: var(--primary); }
+
+    .progress-box { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 1.5rem; margin-bottom: 1.5rem; }
+    .progress-header { display: flex; justify-content: space-between; font-weight: 700; margin-bottom: 0.6rem; }
+    .progress-bar-bg { width: 100%; height: 14px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
+    .progress-bar-fill { height: 100%; background: var(--primary); width: 0%; transition: width 0.6s ease; }
+
+    .recent-box { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 1.5rem; }
+    .recent-box h2 { font-size: 1.15rem; margin-bottom: 1rem; }
+    .word-item { display: flex; justify-content: space-between; align-items: center; padding: 0.8rem 0; border-bottom: 1px solid var(--border); }
+    .word-item:last-child { border-bottom: none; }
+    .badge { font-size: 0.8rem; padding: 0.25rem 0.6rem; border-radius: 6px; font-weight: 700; }
+    .badge-unmem { background: #fef2f2; color: #dc2626; }
+    .badge-mem { background: #ecfdf5; color: #059669; }
+    .loading { text-align: center; padding: 2rem; color: var(--muted); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="nav-container">
+      <a href="index.html" class="logo">영어단어 암기장<br></a>
+      <nav>
+        <a href="index.html" class="active">홈 대시보드</a>
+        <a href="word.html">단어 등록·목록</a>
+        <a href="quiz.html">암기 퀴즈</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1>눈으로만 보지 말고, 가리고 확인하며 외우자!</h1>
+      <p>Google 스프레드시트 데이터베이스와 실시간으로 연동되는 나만의 영단어 암기장입니다.</p>
+      <div class="btn-group">
+        <a href="quiz.html" class="btn btn-primary">미암기 단어 퀴즈 시작 →</a>
+        <a href="word.html" class="btn btn-outline">+ 새 단어 추가하기</a>
+      </div>
+    </section>
+
+    <section class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">전체 등록 단어</div>
+        <div class="stat-value" id="totalCount">-</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">암기 완료</div>
+        <div class="stat-value" id="memorizedCount">-</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">남은 미암기 단어</div>
+        <div class="stat-value highlight" id="unmemorizedCount">-</div>
+      </div>
+    </section>
+
+    <section class="progress-box">
+      <div class="progress-header">
+        <span>전체 암기 달성률</span>
+        <span id="percentText">0%</span>
+      </div>
+      <div class="progress-bar-bg">
+        <div class="progress-bar-fill" id="progressFill"></div>
+      </div>
+    </section>
+
+    <section class="recent-box">
+      <h2>최근 등록된 미암기 단어 (최대 5개)</h2>
+      <div id="recentList" class="loading">데이터베이스에서 단어를 불러오는 중...</div>
+    </section>
+  </main>
+
+  <script>
+    const API_URL = 'https://script.google.com/macros/s/AKfycbyJUdmrDWCbCdJnGQ0TX_32kfRLE8eXonzHOy-TZ0_Oo7KxSKBMPXtlZrkXQDGE_SKt/exec';
+    const STORAGE_KEY = 'vocab_master_list_v2';
+
+    function getLocalWords() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function saveLocalWords(list) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+    }
+
+    // 서버 데이터와 로컬 누적 데이터를 병합 (서버가 1개만 반환해도 로컬 누적 목록이 사라지지 않게 보호)
+    function mergeWords(serverList, localList) {
+      const map = new Map();
+      localList.forEach(item => map.set(item.word.toLowerCase(), item));
+      serverList.forEach(item => {
+        if (item.word) {
+          const key = item.word.toLowerCase();
+          if (!map.has(key)) {
+            map.set(key, item);
+          }
+        }
+      });
+      return Array.from(map.values());
+    }
+
+    function renderStats(words) {
+      const total = words.length;
+      const memorized = words.filter(w => w.status === '암기완료').length;
+      const unmemorizedList = words.filter(w => w.status !== '암기완료');
+      const unmemorized = unmemorizedList.length;
+      const percent = total === 0 ? 0 : Math.round((memorized / total) * 100);
+
+      document.getElementById('totalCount').textContent = `${total}개`;
+      document.getElementById('memorizedCount').textContent = `${memorized}개`;
+      document.getElementById('unmemorizedCount').textContent = `${unmemorized}개`;
+      document.getElementById('percentText').textContent = `${percent}%`;
+      document.getElementById('progressFill').style.width = `${percent}%`;
+
+      const recentEl = document.getElementById('recentList');
+      if (unmemorizedList.length === 0) {
+        recentEl.className = '';
+        recentEl.innerHTML = '<p style="color:#64748b; padding:1rem 0;">남은 미암기 단어가 없습니다! 새 단어를 등록해보세요.</p>';
+        return;
+      }
+
+      const recentFive = unmemorizedList.slice(-5).reverse();
+      recentEl.className = '';
+      recentEl.innerHTML = recentFive.map(item => `
+        <div class="word-item">
+          <div>
+            <strong style="font-size:1.05rem;">${escapeHtml(item.word)}</strong>
+            <span style="color:#64748b; font-size:0.85rem; margin-left:0.5rem;">[${escapeHtml(item.pos)}]</span>
+            <span style="color:#475569; font-size:0.9rem; margin-left:0.6rem;">- ${escapeHtml(item.memo)}</span>
+          </div>
+          <span class="badge badge-unmem">미암기</span>
+        </div>
+      `).join('');
+    }
+
+    async function loadDashboard() {
+      let localWords = getLocalWords();
+      renderStats(localWords);
+
+      try {
+        const res = await fetch(`${API_URL}?action=list&t=${Date.now()}`);
+        if (res.ok) {
+          const result = await res.json();
+          if (result.success && Array.isArray(result.data)) {
+            const merged = mergeWords(result.data, localWords);
+            saveLocalWords(merged);
+            renderStats(merged);
+          }
+        }
+      } catch (err) {
+        // 오프라인/CORS 시에도 로컬 데이터 정상 표시
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    window.addEventListener('pageshow', loadDashboard);
+  </script>
+</body></html>
